@@ -1,12 +1,14 @@
 import asyncio
 import edge_tts
 import re
+from pydub import AudioSegment
+import os
 
 # Settings
 SOURCE_FILE = 'file.txt'
 VOICE = "ru-RU-DmitryNeural" #ru-RU-SvetlanaNeural ru-RU-DmitryNeural fi-FI-HarriNeural fi-FI-NooraNeural en-GB-RyanNeural
 WORDS_PER_MINUTE = 150
-MAX_WORDS_PER_FILE = WORDS_PER_MINUTE * 60
+MAX_WORDS_PER_FILE = WORDS_PER_MINUTE * 8
 
 # Read text from the file
 def read_text_from_file(text_file) -> str:
@@ -51,15 +53,28 @@ async def amain() -> None:
     text = read_text_from_file(SOURCE_FILE)
     text_chunks = split_text_into_chunks(text)
     
-    # Generate audio file for each chunk
-    for i, chunk_text in enumerate(text_chunks, 1):
-        output_file = f"book_{i}.mp3"
-        print(f"Generating file {output_file}...")
-        communicate = edge_tts.Communicate(chunk_text, VOICE)
-        await communicate.save(output_file)
-        print(f"{output_file} successfully generated.")
-        await asyncio.sleep(5)
+    combined_audio = AudioSegment.empty()
     
+    # Generate and combine audio for each chunk
+    for i, chunk_text in enumerate(text_chunks, 1):
+        temp_file = f"temp_chunk_{i}.mp3"
+        print(f"Generating chunk {i}/{len(text_chunks)}...")
+        communicate = edge_tts.Communicate(chunk_text, VOICE)
+        await communicate.save(temp_file)
+        
+        # Load and append to combined audio
+        chunk_audio = AudioSegment.from_mp3(temp_file)
+        combined_audio += chunk_audio
+        
+        # Clean up temp file
+        os.remove(temp_file)
+        
+        print(f"Chunk {i} processed and added to final audio (in buffer)")
+    
+    # Save the final combined audio
+    output_file = "book.mp3"
+    combined_audio.export(output_file, format="mp3")
+    print(f"Final audio saved as {output_file}")
     print("Completed!")
 
 if __name__ == "__main__":
