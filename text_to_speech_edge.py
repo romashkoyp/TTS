@@ -6,7 +6,7 @@ import os
 
 # Settings
 SOURCE_FILE = 'file.txt'
-VOICE = "ru-RU-DmitryNeural" #ru-RU-SvetlanaNeural ru-RU-DmitryNeural fi-FI-HarriNeural fi-FI-NooraNeural en-GB-RyanNeural
+VOICE = "en-GB-RyanNeural" #ru-RU-SvetlanaNeural ru-RU-DmitryNeural fi-FI-HarriNeural fi-FI-NooraNeural en-GB-RyanNeural
 WORDS_PER_MINUTE = 150
 MAX_WORDS_PER_FILE = WORDS_PER_MINUTE * 8
 
@@ -67,13 +67,13 @@ async def amain() -> None:
         combined_audio += chunk_audio
         
         # Clean up temp file
-        os.remove(temp_file)
+        # os.remove(temp_file)
         
         print(f"Chunk {i} processed and added to final audio (in buffer)")
     
     # Save the final combined audio
     output_file = "book.mp3"
-    combined_audio.export(output_file, format="mp3")
+    combined_audio.export(output_file, bitrate="48k", format="mp3")
     print(f"Final audio saved as {output_file}")
     print("Completed!")
 
