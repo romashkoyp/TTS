@@ -6,7 +6,7 @@ import os
 
 # Settings
 SOURCE_FILE = 'file.txt'
-VOICE = "en-GB-RyanNeural" #ru-RU-SvetlanaNeural ru-RU-DmitryNeural fi-FI-HarriNeural fi-FI-NooraNeural en-GB-RyanNeural
+VOICE = "ru-RU-DmitryNeural" #ru-RU-SvetlanaNeural ru-RU-DmitryNeural fi-FI-HarriNeural fi-FI-NooraNeural en-GB-RyanNeural
 WORDS_PER_MINUTE = 150
 MAX_WORDS_PER_FILE = WORDS_PER_MINUTE * 8
 
@@ -53,7 +53,7 @@ async def amain() -> None:
     text = read_text_from_file(SOURCE_FILE)
     text_chunks = split_text_into_chunks(text)
     
-    combined_audio = AudioSegment.empty()
+    # combined_audio = AudioSegment.empty()
     
     # Generate and combine audio for each chunk
     for i, chunk_text in enumerate(text_chunks, 1):
@@ -63,8 +63,8 @@ async def amain() -> None:
         await communicate.save(temp_file)
         
         # Load and append to combined audio
-        chunk_audio = AudioSegment.from_mp3(temp_file)
-        combined_audio += chunk_audio
+        # chunk_audio = AudioSegment.from_mp3(temp_file)
+        # combined_audio += chunk_audio
         
         # Clean up temp file
         # os.remove(temp_file)
@@ -72,9 +72,9 @@ async def amain() -> None:
         print(f"Chunk {i} processed and added to final audio (in buffer)")
     
     # Save the final combined audio
-    output_file = "book.mp3"
-    combined_audio.export(output_file, bitrate="48k", format="mp3")
-    print(f"Final audio saved as {output_file}")
+    # output_file = "Muistelmia matkoilta Venäjällä vuosina 1854-58 - Aug. Ahlqvist.mp3"
+    # combined_audio.export(output_file, bitrate="48k", format="mp3")
+    # print(f"Final audio saved as {output_file}")
     print("Completed!")
 
 if __name__ == "__main__":
