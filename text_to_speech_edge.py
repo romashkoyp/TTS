@@ -1,14 +1,22 @@
-import asyncio
-import edge_tts
+# https://github.com/rany2/edge-tts/
+# Check edge-tts installed version: python -m pip show edge-tts
+# Check edge-tts versions: python -m pip index versions edge-tts
+# Delete edge-tts: python -m pip uninstall edge-tts
+# Install specific version: python -m pip install edge-tts==VERSION
+
 import re
-from pydub import AudioSegment
-import os
+import asyncio
+import time
+import concurrent.futures
+import edge_tts
 
 # Settings
-SOURCE_FILE = 'file.txt'
-VOICE = "ru-RU-DmitryNeural" #ru-RU-SvetlanaNeural ru-RU-DmitryNeural fi-FI-HarriNeural fi-FI-NooraNeural en-GB-RyanNeural
+SOURCE_FILE = 'book.txt'
+VOICE = "fi-FI-HarriNeural" #ru-RU-SvetlanaNeural ru-RU-DmitryNeural fi-FI-HarriNeural fi-FI-NooraNeural en-GB-RyanNeural
 WORDS_PER_MINUTE = 150
 MAX_WORDS_PER_FILE = WORDS_PER_MINUTE * 8
+CHUNKS_NUMBER = 0
+WORKERS = 20
 
 # Read text from the file
 def read_text_from_file(text_file) -> str:
@@ -47,39 +55,50 @@ def split_text_into_chunks(text, max_words=MAX_WORDS_PER_FILE) -> list[str]:
     if current_chunk:
         chunks.append(" ".join(current_chunk))
     
+    global CHUNKS_NUMBER
+    CHUNKS_NUMBER = len(chunks)
+    print(f"Total chunks: {CHUNKS_NUMBER}")
+
     return chunks
+
+async def process_text(index: int, text: str, voice: str) -> None:
+    print(f"Generating chunk {index}/{CHUNKS_NUMBER}...")
+    communicate = edge_tts.Communicate(text, voice)
+    await communicate.save(f"temp_chunk_{index}.mp3")
+    print(f"Chunk {index} processed and saved")
+
+def run_sync_chunk(index: int, text: str, voice: str) -> None:
+    """Wrapper to run the async process in a thread-safe way."""
+    asyncio.run(process_text(index, text, voice))
+
+async def process_batch_async(tasks):
+    loop = asyncio.get_running_loop()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as executor:
+        futures = [
+            loop.run_in_executor(
+                executor,
+                run_sync_chunk,
+                i,
+                task,
+                VOICE
+            ) for i, task in enumerate(tasks, 1)
+        ]
+        await asyncio.gather(*futures)
 
 async def amain() -> None:
     text = read_text_from_file(SOURCE_FILE)
     text_chunks = split_text_into_chunks(text)
+
+    start_time = time.time()
+    await process_batch_async(text_chunks)
+    end_time = time.time()
+
+    # print total time taken in format mm:ss
+    total_time = end_time - start_time
+    minutes, seconds = divmod(total_time, 60)
     
-    # combined_audio = AudioSegment.empty()
-    
-    # Generate and combine audio for each chunk
-    for i, chunk_text in enumerate(text_chunks, 1):
-        temp_file = f"temp_chunk_{i}.mp3"
-        print(f"Generating chunk {i}/{len(text_chunks)}...")
-        communicate = edge_tts.Communicate(chunk_text, VOICE)
-        await communicate.save(temp_file)
-        
-        # Load and append to combined audio
-        # chunk_audio = AudioSegment.from_mp3(temp_file)
-        # combined_audio += chunk_audio
-        
-        # Clean up temp file
-        # os.remove(temp_file)
-        
-        print(f"Chunk {i} processed and added to final audio (in buffer)")
-    
-    # Save the final combined audio
-    # output_file = "Muistelmia matkoilta Venäjällä vuosina 1854-58 - Aug. Ahlqvist.mp3"
-    # combined_audio.export(output_file, bitrate="48k", format="mp3")
-    # print(f"Final audio saved as {output_file}")
-    print("Completed!")
+    print(f"All {CHUNKS_NUMBER} chunks processed.")
+    print(f"Total time taken: {int(minutes)}:{int(seconds)}")
 
 if __name__ == "__main__":
-    loop = asyncio.get_event_loop_policy().get_event_loop()
-    try:
-        loop.run_until_complete(amain())
-    finally:
-        loop.close()
+    asyncio.run(amain())

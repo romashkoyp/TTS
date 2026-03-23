@@ -33,8 +33,14 @@ TPM = 250000
 RPD = 100
 CHUNK_SIZE = 50000
 TEXT = 'source.txt'
-MODEL = "gemini-2.5-pro"
-SYSTEM_INSTRUCTION = "You are professional translator from Finnish to Russian. Your task is translate Finnish text to Russian that result can be used for TTS processing. Provide only translation."
+MODEL = 'gemini-2.0-flash' # gemini-3-pro-preview
+SYSTEM_INSTRUCTION = "" \
+  "You are professional translator from Finnish to English." \
+  "Your task is translate Finnish text to English." \
+  "Provide only translation." \
+  "Skip any additional explanations or comments, skip references." \
+  "Preserve the original formatting, including paragraphs and line breaks." \
+""
 
 # Load variables from .env file
 load_dotenv()
@@ -97,7 +103,7 @@ def split_text_into_chunks(text, max_chars) -> list[str]:
     except Exception as e:
         logger.error(f"Error splitting text into chunks: {e}")
 
-# Function to translate text using Gemini 2.5 Pro
+# Function to translate text
 def translate_text(chunk) -> str:
     try:    
         response = client.models.generate_content(

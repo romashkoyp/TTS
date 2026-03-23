@@ -18,10 +18,11 @@ combined_audio = AudioSegment.empty()
 
 # Load and append each audio file to the combined audio
 for audio_file in audio_files:
+    print(f"Processing {audio_file}...")
     audio = AudioSegment.from_mp3(audio_file)
     combined_audio += audio
 
 # Export the final combined audio
-output_file = "PÄIVÄKIRJA MATKALTANI VENÄJÄLLÄ Ja käynti Leo Tolstoin luona keväällä 1899.mp3"
+output_file = "magic_mountain_3.mp3"
 combined_audio.export(output_file, bitrate="48k", format="mp3")
 print(f"Final audio saved as {output_file}")
