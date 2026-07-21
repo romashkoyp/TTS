@@ -5,6 +5,7 @@
 # Install specific version: python -m pip install edge-tts==VERSION
 
 import re
+import os
 import asyncio
 import time
 import concurrent.futures
@@ -17,6 +18,8 @@ WORDS_PER_MINUTE = 150
 MAX_WORDS_PER_FILE = WORDS_PER_MINUTE * 8
 CHUNKS_NUMBER = 0
 WORKERS = 20
+MAX_RETRIES = 3
+MIN_FILE_SIZE = 1024  # bytes — valid MP3 is at least ~1KB
 
 # Read text from the file
 def read_text_from_file(text_file) -> str:
@@ -113,15 +116,45 @@ def split_text_into_chunks(text, max_words=MAX_WORDS_PER_FILE) -> list[str]:
 
     return chunks
 
+def is_valid_chunk(filepath: str) -> bool:
+    """Check that an MP3 file exists and is not empty/corrupted."""
+    return os.path.isfile(filepath) and os.path.getsize(filepath) >= MIN_FILE_SIZE
+
 async def process_text(index: int, text: str, voice: str) -> None:
-    print(f"Generating chunk {index}/{CHUNKS_NUMBER}...")
-    communicate = edge_tts.Communicate(text, voice)
-    await communicate.save(f"temp_chunk_{index}.mp3")
-    print(f"Chunk {index} processed and saved")
+    """Generate a single chunk MP3 with retry and validation."""
+    filepath = f"temp_chunk_{index}.mp3"
+    last_error = None
+
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            print(f"Generating chunk {index}/{CHUNKS_NUMBER} (attempt {attempt})...")
+            communicate = edge_tts.Communicate(text, voice)
+            await communicate.save(filepath)
+
+            # Validate the generated file
+            if is_valid_chunk(filepath):
+                print(f"Chunk {index} OK")
+                return
+
+            size = os.path.getsize(filepath) if os.path.isfile(filepath) else 0
+            raise RuntimeError(f"Output file too small ({size} bytes)")
+
+        except Exception as e:
+            last_error = e
+            print(f"Chunk {index} attempt {attempt} failed: {e}")
+            # Remove bad file so it doesn't block a resume run
+            if os.path.isfile(filepath):
+                os.remove(filepath)
+            if attempt < MAX_RETRIES:
+                wait = 2 ** attempt  # 2s, 4s, 8s
+                print(f"Retrying chunk {index} in {wait}s...")
+                await asyncio.sleep(wait)
+
+    raise RuntimeError(f"Chunk {index} failed after {MAX_RETRIES} attempts: {last_error}")
 
 def run_sync_chunk(index: int, text: str, voice: str) -> None:
     """Wrapper to run the async process in a thread-safe way."""
-    asyncio.run(process_text(index, text, voice))
+    asyncio.run(process_text(index, text, voice))  # exceptions propagate up
 
 async def process_batch_async(tasks):
     loop = asyncio.get_running_loop()
@@ -135,22 +168,69 @@ async def process_batch_async(tasks):
                 VOICE
             ) for i, task in enumerate(tasks, 1)
         ]
-        await asyncio.gather(*futures)
+        results = await asyncio.gather(*futures, return_exceptions=True)
+
+    # Collect failures
+    failed = []
+    for i, result in enumerate(results, 1):
+        if isinstance(result, Exception):
+            failed.append((i, result))
+    return failed
 
 async def amain() -> None:
     text = read_text_from_file(SOURCE_FILE)
     text_chunks = split_text_into_chunks(text)
 
+    # Resume: skip chunks that already have valid MP3 files
+    to_process = []
+    skipped = 0
+    for i, chunk_text in enumerate(text_chunks, 1):
+        filepath = f"temp_chunk_{i}.mp3"
+        if is_valid_chunk(filepath):
+            skipped += 1
+        else:
+            to_process.append((i, chunk_text))
+
+    if skipped:
+        print(f"Resuming: {skipped} chunks already done, {len(to_process)} remaining.")
+
+    if not to_process:
+        print("All chunks already generated. Nothing to do.")
+        return
+
     start_time = time.time()
-    await process_batch_async(text_chunks)
+
+    # Build tasks list preserving original indices
+    loop = asyncio.get_running_loop()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as executor:
+        futures = [
+            loop.run_in_executor(
+                executor,
+                run_sync_chunk,
+                idx,
+                chunk_text,
+                VOICE
+            ) for idx, chunk_text in to_process
+        ]
+        results = await asyncio.gather(*futures, return_exceptions=True)
+
     end_time = time.time()
 
-    # print total time taken in format mm:ss
+    # Report results
+    failed = [(to_process[i][0], r) for i, r in enumerate(results) if isinstance(r, Exception)]
+    succeeded = len(to_process) - len(failed)
+
     total_time = end_time - start_time
     minutes, seconds = divmod(total_time, 60)
-    
-    print(f"All {CHUNKS_NUMBER} chunks processed.")
-    print(f"Total time taken: {int(minutes)}:{int(seconds)}")
+
+    print(f"\nDone: {succeeded + skipped}/{CHUNKS_NUMBER} chunks ready ({skipped} resumed, {succeeded} new).")
+    print(f"Time: {int(minutes)}:{int(seconds):02d}")
+
+    if failed:
+        print(f"\nFAILED chunks ({len(failed)}):")
+        for idx, err in failed:
+            print(f"  chunk {idx}: {err}")
+        print("\nRe-run the script to retry failed chunks.")
 
 if __name__ == "__main__":
     asyncio.run(amain())
