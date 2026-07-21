@@ -12,7 +12,7 @@ import edge_tts
 
 # Settings
 SOURCE_FILE = 'book.txt'
-VOICE = "fi-FI-HarriNeural" #ru-RU-SvetlanaNeural ru-RU-DmitryNeural fi-FI-HarriNeural fi-FI-NooraNeural en-GB-RyanNeural
+VOICE = "ru-RU-DmitryNeural" #ru-RU-SvetlanaNeural ru-RU-DmitryNeural fi-FI-HarriNeural fi-FI-NooraNeural en-GB-RyanNeural
 WORDS_PER_MINUTE = 150
 MAX_WORDS_PER_FILE = WORDS_PER_MINUTE * 8
 CHUNKS_NUMBER = 0
