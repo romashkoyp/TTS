@@ -28,33 +28,85 @@ def read_text_from_file(text_file) -> str:
         print(f"Error opening '{text_file}': {e}")
 
 def split_text_into_chunks(text, max_words=MAX_WORDS_PER_FILE) -> list[str]:
-    """Split text into chunks based on word count, preserving sentence boundaries."""
-    sentences = re.split(r'(?<=[.!?])\s+', text)
+    """Split text into chunks of ~max_words, never cutting mid-sentence.
+
+    Split hierarchy (preferred → fallback):
+      1. Paragraph breaks (double newlines)
+      2. Sentence endings (.!?…) followed by uppercase / dialogue dash / quote
+      3. Clause boundaries (; , — –) for oversized sentences
+      4. Word boundaries (last resort)
+    """
+
+    def wc(s: str) -> int:
+        return len(s.split())
+
+    def split_sentences(paragraph: str) -> list[str]:
+        """Split a paragraph into sentences using Russian-aware rules.
+
+        Splits after .!?… only when followed by an uppercase letter,
+        opening quote («"'), or dialogue dash (–—).
+        This naturally preserves abbreviations like т.д., г., в.
+        because they are followed by lowercase text.
+        """
+        p = paragraph.replace('...', '…')
+        parts = re.split(r'(?<=[.!?…])\s+(?=[А-ЯЁA-Z«"\'(–—\[])', p)
+        return [s.strip() for s in parts if s.strip()]
+
+    def split_oversized(sentence: str, limit: int) -> list[str]:
+        """Break an oversized sentence on clause boundaries, then words."""
+        clauses = re.split(r'(?<=[;,])\s+|\s+(?=[—–]\s)', sentence)
+        if len(clauses) > 1:
+            parts, buf, n = [], [], 0
+            for cl in clauses:
+                cw = wc(cl)
+                if n + cw > limit and buf:
+                    parts.append(' '.join(buf))
+                    buf, n = [cl], cw
+                else:
+                    buf.append(cl)
+                    n += cw
+            if buf:
+                parts.append(' '.join(buf))
+            return parts
+        # Last resort: hard split on word boundary
+        words = sentence.split()
+        return [' '.join(words[i:i + limit]) for i in range(0, len(words), limit)]
+
+    # 1. Split on paragraph breaks, then each paragraph into sentences
+    paragraphs = re.split(r'\n\s*\n', text.replace('\r\n', '\n'))
+    sentences = []
+    for para in paragraphs:
+        para = ' '.join(para.split())          # collapse whitespace
+        if para:
+            sentences.extend(split_sentences(para))
+
+    # 2. Accumulate sentences into chunks up to max_words
     chunks = []
-    current_chunk = []
-    current_word_count = 0
-    
-    for sentence in sentences:
-        # Count words in this sentence
-        sentence_words = len(sentence.split())
-        
-        # If adding this sentence would exceed the word limit
-        if current_word_count + sentence_words > max_words:
-            # Save current chunk if not empty
-            if current_chunk:
-                chunks.append(" ".join(current_chunk))
-            # Start new chunk with this sentence
-            current_chunk = [sentence]
-            current_word_count = sentence_words
+    chunk, count = [], 0
+
+    for sent in sentences:
+        sw = wc(sent)
+
+        # Oversized single sentence → flush current chunk, then split it
+        if sw > max_words:
+            if chunk:
+                chunks.append(' '.join(chunk))
+                chunk, count = [], 0
+            chunks.extend(split_oversized(sent, max_words))
+            continue
+
+        # Adding this sentence would exceed the limit → start new chunk
+        if count + sw > max_words:
+            if chunk:
+                chunks.append(' '.join(chunk))
+            chunk, count = [sent], sw
         else:
-            # Add sentence to current chunk
-            current_chunk.append(sentence)
-            current_word_count += sentence_words
-    
-    # Add the last chunk if not empty
-    if current_chunk:
-        chunks.append(" ".join(current_chunk))
-    
+            chunk.append(sent)
+            count += sw
+
+    if chunk:
+        chunks.append(' '.join(chunk))
+
     global CHUNKS_NUMBER
     CHUNKS_NUMBER = len(chunks)
     print(f"Total chunks: {CHUNKS_NUMBER}")
