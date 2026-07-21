@@ -1,8 +1,8 @@
-import pkg_resources
+from importlib.metadata import version
 import requests
 
 # Get installed version
-installed_version = pkg_resources.get_distribution("edge-tts").version
+installed_version = version("edge-tts")
 print(f"Installed edge-tts version: {installed_version}")
 
 # Get latest version from PyPI

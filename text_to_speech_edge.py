@@ -6,8 +6,10 @@
 
 import re
 import os
+import sys
 import asyncio
 import time
+import threading
 import concurrent.futures
 import edge_tts
 
@@ -16,7 +18,6 @@ SOURCE_FILE = 'book.txt'
 VOICE = "ru-RU-DmitryNeural" #ru-RU-SvetlanaNeural ru-RU-DmitryNeural fi-FI-HarriNeural fi-FI-NooraNeural en-GB-RyanNeural
 WORDS_PER_MINUTE = 150
 MAX_WORDS_PER_FILE = WORDS_PER_MINUTE * 8
-CHUNKS_NUMBER = 0
 WORKERS = 20
 MAX_RETRIES = 3
 MIN_FILE_SIZE = 1024  # bytes — valid MP3 is at least ~1KB
@@ -29,6 +30,7 @@ def read_text_from_file(text_file) -> str:
             return file.read()
     except Exception as e:
         print(f"Error opening '{text_file}': {e}")
+        sys.exit(1)
 
 def split_text_into_chunks(text, max_words=MAX_WORDS_PER_FILE) -> list[str]:
     """Split text into chunks of ~max_words, never cutting mid-sentence.
@@ -110,9 +112,7 @@ def split_text_into_chunks(text, max_words=MAX_WORDS_PER_FILE) -> list[str]:
     if chunk:
         chunks.append(' '.join(chunk))
 
-    global CHUNKS_NUMBER
-    CHUNKS_NUMBER = len(chunks)
-    print(f"Total chunks: {CHUNKS_NUMBER}")
+    print(f"Total chunks: {len(chunks)}")
 
     return chunks
 
@@ -120,20 +120,22 @@ def is_valid_chunk(filepath: str) -> bool:
     """Check that an MP3 file exists and is not empty/corrupted."""
     return os.path.isfile(filepath) and os.path.getsize(filepath) >= MIN_FILE_SIZE
 
-async def process_text(index: int, text: str, voice: str) -> None:
+async def process_text(index: int, text: str, voice: str,
+                       total: int, progress: dict, lock: threading.Lock) -> None:
     """Generate a single chunk MP3 with retry and validation."""
     filepath = f"temp_chunk_{index}.mp3"
     last_error = None
 
     for attempt in range(1, MAX_RETRIES + 1):
         try:
-            print(f"Generating chunk {index}/{CHUNKS_NUMBER} (attempt {attempt})...")
             communicate = edge_tts.Communicate(text, voice)
             await communicate.save(filepath)
 
             # Validate the generated file
             if is_valid_chunk(filepath):
-                print(f"Chunk {index} OK")
+                with lock:
+                    progress['done'] += 1
+                    print(f"Chunk {index} OK  [{progress['done']}/{total}]")
                 return
 
             size = os.path.getsize(filepath) if os.path.isfile(filepath) else 0
@@ -152,9 +154,10 @@ async def process_text(index: int, text: str, voice: str) -> None:
 
     raise RuntimeError(f"Chunk {index} failed after {MAX_RETRIES} attempts: {last_error}")
 
-def run_sync_chunk(index: int, text: str, voice: str) -> None:
+def run_sync_chunk(index: int, text: str, voice: str,
+                   total: int, progress: dict, lock: threading.Lock) -> None:
     """Wrapper to run the async process in a thread-safe way."""
-    asyncio.run(process_text(index, text, voice))  # exceptions propagate up
+    asyncio.run(process_text(index, text, voice, total, progress, lock))
 
 async def process_batch_async(tasks):
     loop = asyncio.get_running_loop()
@@ -180,6 +183,7 @@ async def process_batch_async(tasks):
 async def amain() -> None:
     text = read_text_from_file(SOURCE_FILE)
     text_chunks = split_text_into_chunks(text)
+    total = len(text_chunks)
 
     # Resume: skip chunks that already have valid MP3 files
     to_process = []
@@ -198,6 +202,10 @@ async def amain() -> None:
         print("All chunks already generated. Nothing to do.")
         return
 
+    # Thread-safe progress counter
+    progress = {'done': skipped}
+    lock = threading.Lock()
+
     start_time = time.time()
 
     # Build tasks list preserving original indices
@@ -209,7 +217,10 @@ async def amain() -> None:
                 run_sync_chunk,
                 idx,
                 chunk_text,
-                VOICE
+                VOICE,
+                total,
+                progress,
+                lock
             ) for idx, chunk_text in to_process
         ]
         results = await asyncio.gather(*futures, return_exceptions=True)
@@ -223,7 +234,7 @@ async def amain() -> None:
     total_time = end_time - start_time
     minutes, seconds = divmod(total_time, 60)
 
-    print(f"\nDone: {succeeded + skipped}/{CHUNKS_NUMBER} chunks ready ({skipped} resumed, {succeeded} new).")
+    print(f"\nDone: {succeeded + skipped}/{total} chunks ready ({skipped} resumed, {succeeded} new).")
     print(f"Time: {int(minutes)}:{int(seconds):02d}")
 
     if failed:
