@@ -8,6 +8,12 @@ merges them via FFmpeg, writes ID3 metadata, and cleans up.
 Usage:  python audiobook.py
 """
 
+# https://github.com/rany2/edge-tts/
+# Check edge-tts installed version: python -m pip show edge-tts
+# Check edge-tts versions: python -m pip index versions edge-tts
+# Delete edge-tts: python -m pip uninstall edge-tts
+# Install specific version: python -m pip install edge-tts==VERSION
+
 import re
 import os
 import sys
