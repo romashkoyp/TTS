@@ -30,9 +30,9 @@ import edge_tts
 # ── Settings ──────────────────────────────────────────────────────────────────
 SOURCE_FILE = 'book.txt'
 VOICE = "ru-RU-DmitryNeural"  # ru-RU-SvetlanaNeural fi-FI-HarriNeural en-GB-RyanNeural
-WORDS_PER_MINUTE = 150
+WORDS_PER_MINUTE = 140
 MAX_WORDS_PER_FILE = WORDS_PER_MINUTE * 8
-WORKERS = 20
+WORKERS = 50
 MAX_RETRIES = 3
 MIN_FILE_SIZE = 1024       # bytes — valid MP3 is at least ~1 KB
 TEMP_DIR = '_temp_chunks'  # subfolder for intermediate chunk files
@@ -95,7 +95,7 @@ class ProgressBar:
     def _draw(self) -> None:
         pct = self.done / self.total if self.total else 1
         filled = int(BAR_WIDTH * pct)
-        bar = '#' * filled + '-' * (BAR_WIDTH - filled)
+        bar = '█' * filled + '░' * (BAR_WIDTH - filled)
 
         elapsed = time.time() - self.start_time
         mm, ss = divmod(int(elapsed), 60)
@@ -298,6 +298,9 @@ async def main() -> None:
     print("[2/4] Splitting into chunks...")
     text_chunks = split_text_into_chunks(text)
     total = len(text_chunks)
+    if total < 51: WORKERS = total
+    for i, chunk in enumerate(text_chunks):
+        print(f"        {i+1}: {chunk[0:30]}...{chunk[-30:]}")
     print(f"      {total} chunks created.")
 
     # 3. Generate audio
@@ -360,8 +363,8 @@ async def main() -> None:
         print(f"      Metadata: title=\"{book_name}\", artist=\"{author}\"")
 
         # Clean up temp folder
-        shutil.rmtree(TEMP_DIR)
-        print(f"      Temp folder '{TEMP_DIR}' deleted.")
+        # shutil.rmtree(TEMP_DIR)
+        # print(f"      Temp folder '{TEMP_DIR}' deleted.")
     else:
         print("      Merge failed. Temp chunks preserved for retry.")
         return

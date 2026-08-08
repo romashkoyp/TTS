@@ -2,3 +2,4 @@
 *.txt
 *.mp3
 .gitignore
+_temp_chunks/
