@@ -28,7 +28,7 @@ VOICE = "ru-RU-DmitryNeural"
 - **Finnish (FI)**: `fi-FI-HarriNeural` (Male), `fi-FI-NooraNeural` (Female)
 
 To list all available voices and languages across all locales, execute:
-```bash
+```cmd
 edge-tts --list-voices
 ```
 
@@ -36,86 +36,152 @@ edge-tts --list-voices
 
 ## Schematic Workflow
 
-```mermaid
-flowchart TD
-    subgraph Step1["1. Setup & User Prompt"]
-        A1["Run audiobook.py"] --> A2["Check edge-tts PyPI version"]
-        A2 --> A3["Prompt User: Book Title & Author"]
-        A3 --> A4["Sanitize Output Filename"]
-    end
+```text
+================================================================================
+                           AUDIOBOOK GENERATOR WORKFLOW
+================================================================================
 
-    subgraph Step2["2. Text Ingestion & Smart Chunking"]
-        B1["Read Source File (book.txt)"] --> B2["Split Paragraphs (double newlines)"]
-        B2 --> B3["Split Sentences (. ! ? … followed by caps)"]
-        B3 --> B4["Handle Oversized Sentences (clause/word fallbacks)"]
-        B4 --> B5["Group into Chunks (max ~1,200 words)"]
-    end
+1. Setup & Initialization
+   ├── Check Python dependencies (edge-tts version check via PyPI)
+   ├── Prompt user for Book Title and Author name
+   └── Sanitize inputs to create valid output filename (e.g., "Title - Author.mp3")
 
-    subgraph Step3["3. Resume Check & Parallel TTS"]
-        C1["Scan _temp_chunks/ Directory"] --> C2{"Valid Chunk? (>= 1 KB)"}
-        C2 -->|Yes| C3["Skip (Already Done)"]
-        C2 -->|No| C4["Queue for TTS Generation"]
-        C4 --> C5["ThreadPoolExecutor (20 Workers)"]
-        C5 --> C6["Async edge-tts API Request"]
-        C6 -->|Failure| C7{"Retries < 3?"}
-        C7 -->|Yes| C8["Exponential Backoff Sleep"] --> C6
-        C7 -->|No| C9["Abort & Report Failed Chunks"]
-        C6 -->|Success| C10["Update CLI Progress Bar"]
-    end
+2. Text Ingestion & Smart Chunking
+   ├── Read source text file ('book.txt') using UTF-8 encoding
+   ├── Split text into paragraphs (double newlines)
+   ├── Split into sentences (. ! ? … followed by capital letters/quotes)
+   ├── Handle oversized sentences (fall back to clauses ;, or word boundaries)
+   └── Group sentences into logical chunks (max ~1,120 words per chunk)
 
-    subgraph Step4["4. Merging & Metadata Tagging"]
-        D1["Build Sorted _filelist.txt"] --> D2["FFmpeg Concat Demuxer (-c copy)"]
-        D2 --> D3["Embed ID3 Tags (title=... artist=...)"]
-        D3 --> D4["Generate Final MP3 File"]
-    end
+3. Parallel TTS Generation (Microsoft Edge Engine)
+   ├── Scan intermediate folder ('_temp_chunks/') for valid existing files
+   │   ├── Resumes interrupted runs by skipping completed chunks (>= 1 KB)
+   │   └── Queues missing/corrupted chunks for synthesis
+   ├── Dispatch parallel worker threads (ThreadPoolExecutor up to 50 workers)
+   ├── Call async 'edge-tts' API for each chunk (e.g., voice 'ru-RU-DmitryNeural')
+   └── Automatic retries with exponential backoff (up to 3 attempts per chunk)
 
-    subgraph Step5["5. Cleanup"]
-        E1["Verify Final MP3"] --> E2["Delete _temp_chunks/ Folder"]
-        E2 --> E3["Audiobook Ready"]
-    end
+4. FFmpeg Merging & Tagging
+   ├── Generate ordered '_filelist.txt' of all generated chunk MP3s
+   ├── Stream-copy concat demuxer ('ffmpeg -f concat -c copy') for fast lossless merge
+   └── Embed ID3 v2 metadata tags ('title' and 'artist') directly into target MP3
 
-    Step1 --> Step2
-    Step2 --> Step3
-    Step3 --> Step4
-    Step4 --> Step5
+5. Verification & Cleanup
+   ├── Verify final merged MP3 size and integrity
+   └── Clean up temporary file list / intermediate chunks
 ```
 
 ---
 
-## Installation
+## Windows Setup & Installation Guide
 
-### Prerequisites
-1. **Python 3.8+**
-2. **FFmpeg** installed and accessible in your system `PATH`.
-   - **Windows** (via Winget): `winget install FFmpeg`
-   - **macOS** (via Homebrew): `brew install ffmpeg`
-   - **Linux** (Ubuntu/Debian): `sudo apt install ffmpeg`
+### 1. Install Prerequisites
 
-### Install Dependencies
-Install the required Python packages using `pip`:
+#### A. Install Python 3.8+
+Ensure Python 3.8 or newer is installed on your Windows 11 system.
+- **Via Windows Package Manager (winget)**:
+  Open **Windows Terminal** (PowerShell or Command Prompt) and run:
+  ```powershell
+  winget install Python.Python.3.12
+  ```
+- **Via Microsoft Store or Official Installer**:
+  Download Python from [python.org](https://www.python.org/downloads/) and ensure **"Add python.exe to PATH"** is checked during setup.
 
-```bash
-pip install edge-tts requests
+#### B. Install FFmpeg
+FFmpeg is required to concatenate audio chunks and write ID3 metadata tags into the final MP3.
+- **Via Winget (Recommended)**:
+  ```powershell
+  winget install FFmpeg
+  ```
+  *Note: Restart your terminal window after installation to update environment variables.*
+- **Verify FFmpeg Installation**:
+  ```powershell
+  ffmpeg -version
+  ```
+
+---
+
+### 2. Set Up Project Environment
+
+1. **Open Windows Terminal / PowerShell** and navigate to your project directory:
+   ```powershell
+   cd C:\path\to\TTS
+   ```
+
+2. **Create and Activate Virtual Environment** (Recommended):
+   ```powershell
+   python -m venv venv
+   .\venv\Scripts\Activate.ps1
+   ```
+   *(If PowerShell displays a script execution error, run `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser` once).*
+
+3. **Install Dependencies**:
+   ```powershell
+   pip install edge-tts requests
+   ```
+
+---
+
+## Windows Usage Instructions
+
+### Step 1: Prepare Input Text File
+Save your audiobook source text in `book.txt` within the project root directory.
+> **Important for Windows Users**: Save `book.txt` using **UTF-8 encoding** (in Notepad: *File -> Save As -> Encoding: UTF-8*) to prevent encoding errors with non-ASCII text.
+
+### Step 2: Run Audiobook Generator
+In PowerShell or Command Prompt (with environment activated):
+```powershell
+python audiobook.py
+```
+
+### Step 3: Enter Book Metadata
+When prompted, input the book name and author:
+```text
+==================================================
+  Audiobook Generator
+==================================================
+Checking edge-tts version...
+Installed edge-tts version: 6.1.12
+Latest edge-tts version:    6.1.12
+  -> You have the latest version installed.
+--------------------------------------------------
+
+  Book name:   My Audiobook Title
+  Author:      Author Name
+```
+
+### Step 4: Output & Verification
+The tool processes the chunks and merges them into `My Audiobook Title - Author Name.mp3` in the current directory:
+
+```text
+[1/4] Reading text...
+      12,500 words loaded.
+[2/4] Splitting into chunks...
+      12 chunks created.
+
+[3/4] Generating audio (12 chunks, 12 workers)...
+  [██████████████████████████████] 12/12 | 00:15  Done
+      Generation time: 00:15
+
+[4/4] Merging into My Audiobook Title - Author Name.mp3...
+      Saved: My Audiobook Title - Author Name.mp3 (18.4 MB)
+      Metadata: title="My Audiobook Title", artist="Author Name"
+
+==================================================
+  Audiobook ready!
+==================================================
 ```
 
 ---
 
-## Usage
+## Troubleshooting & Windows Tips
 
-1. **Prepare Input File**:
-   Place your source text in `book.txt` within the project directory.
-
-2. **Run the Script**:
-   ```bash
-   python audiobook.py
-   ```
-
-3. **Enter Metadata**:
-   When prompted, enter the book title and author:
-   ```text
-   Book name:   My Audiobook
-   Author:      John Doe
-   ```
-
-4. **Result**:
-   The finalized file `My Audiobook - John Doe.mp3` will be created in the current directory.
+- **PowerShell Execution Policy Error**:
+  If script execution is disabled when running `.\venv\Scripts\Activate.ps1`, open PowerShell and run:
+  ```powershell
+  Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+  ```
+- **`ffmpeg` is not recognized as an internal or external command**:
+  Close and reopen Windows Terminal to refresh system environment variables after `winget install FFmpeg`.
+- **Resuming Interrupted Builds**:
+  If synthesis is stopped, re-running `python audiobook.py` automatically skips already-generated valid chunks saved in `_temp_chunks/`.
