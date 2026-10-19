@@ -7,6 +7,7 @@ A fast, lightweight Python CLI tool that converts a text file into a tagged MP3 
 `audiobook.py` takes a raw text file (`book.txt`), intelligently splits it at sentence and paragraph boundaries, and generates audio chunks in parallel using Microsoft Edge's neural text-to-speech engine. Intermediate chunks are merged into a single MP3 file with embedded ID3 metadata (Title and Artist) using FFmpeg, after which temporary files are automatically cleaned up.
 
 ### Key Features
+
 - **High-Quality Neural Voice**: Powered by `edge-tts` with support for multi-language voices.
 - **Parallel Chunk Generation**: Uses multi-threading for fast audio synthesis.
 - **Smart Text Chunking**: Respects paragraph breaks and sentence boundaries without clipping words.
@@ -22,12 +23,14 @@ The TTS voice and language can be configured by updating the `VOICE` variable ne
 VOICE = "ru-RU-DmitryNeural"
 ```
 
-#### Example Voice Presets:
+#### Example Voice Presets
+
 - **Russian (RU)**: `ru-RU-DmitryNeural` (Male), `ru-RU-SvetlanaNeural` (Female)
 - **English (US/UK)**: `en-US-AvaNeural` (Female), `en-US-AndrewNeural` (Male), `en-GB-RyanNeural` (Male)
 - **Finnish (FI)**: `fi-FI-HarriNeural` (Male), `fi-FI-NooraNeural` (Female)
 
 To list all available voices and languages across all locales, execute:
+
 ```cmd
 edge-tts --list-voices
 ```
@@ -78,23 +81,32 @@ edge-tts --list-voices
 ### 1. Install Prerequisites
 
 #### A. Install Python 3.8+
+
 Ensure Python 3.8 or newer is installed on your Windows 11 system.
+
 - **Via Windows Package Manager (winget)**:
   Open **Windows Terminal** (PowerShell or Command Prompt) and run:
+
   ```powershell
   winget install Python.Python.3.12
   ```
+
 - **Via Microsoft Store or Official Installer**:
   Download Python from [python.org](https://www.python.org/downloads/) and ensure **"Add python.exe to PATH"** is checked during setup.
 
 #### B. Install FFmpeg
+
 FFmpeg is required to concatenate audio chunks and write ID3 metadata tags into the final MP3.
+
 - **Via Winget (Recommended)**:
+
   ```powershell
   winget install FFmpeg
   ```
+
   *Note: Restart your terminal window after installation to update environment variables.*
 - **Verify FFmpeg Installation**:
+
   ```powershell
   ffmpeg -version
   ```
@@ -104,18 +116,22 @@ FFmpeg is required to concatenate audio chunks and write ID3 metadata tags into 
 ### 2. Set Up Project Environment
 
 1. **Open Windows Terminal / PowerShell** and navigate to your project directory:
+
    ```powershell
    cd C:\path\to\TTS
    ```
 
 2. **Create and Activate Virtual Environment** (Recommended):
+
    ```powershell
    python -m venv venv
    .\venv\Scripts\Activate.ps1
    ```
+
    *(If PowerShell displays a script execution error, run `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser` once).*
 
 3. **Install Dependencies**:
+
    ```powershell
    pip install edge-tts requests
    ```
@@ -125,17 +141,22 @@ FFmpeg is required to concatenate audio chunks and write ID3 metadata tags into 
 ## Windows Usage Instructions
 
 ### Step 1: Prepare Input Text File
+
 Save your audiobook source text in `book.txt` within the project root directory.
 > **Important for Windows Users**: Save `book.txt` using **UTF-8 encoding** (in Notepad: *File -> Save As -> Encoding: UTF-8*) to prevent encoding errors with non-ASCII text.
 
 ### Step 2: Run Audiobook Generator
+
 In PowerShell or Command Prompt (with environment activated):
+
 ```powershell
 python audiobook.py
 ```
 
 ### Step 3: Enter Book Metadata
+
 When prompted, input the book name and author:
+
 ```text
 ==================================================
   Audiobook Generator
@@ -151,6 +172,7 @@ Latest edge-tts version:    6.1.12
 ```
 
 ### Step 4: Output & Verification
+
 The tool processes the chunks and merges them into `My Audiobook Title - Author Name.mp3` in the current directory:
 
 ```text
@@ -178,9 +200,11 @@ The tool processes the chunks and merges them into `My Audiobook Title - Author 
 
 - **PowerShell Execution Policy Error**:
   If script execution is disabled when running `.\venv\Scripts\Activate.ps1`, open PowerShell and run:
+
   ```powershell
   Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
   ```
+
 - **`ffmpeg` is not recognized as an internal or external command**:
   Close and reopen Windows Terminal to refresh system environment variables after `winget install FFmpeg`.
 - **Resuming Interrupted Builds**:

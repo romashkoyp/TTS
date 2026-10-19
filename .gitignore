@@ -3,3 +3,5 @@
 *.mp3
 .gitignore
 _temp_chunks/
+__pycache__/
+*.pyc
