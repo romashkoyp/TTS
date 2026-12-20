@@ -41,9 +41,9 @@ if sys.platform == "win32":
 
 # ── Settings ──────────────────────────────────────────────────────────────────
 SOURCE_FILE = 'book.txt'
-VOICE = "ru-RU-DmitryNeural"  # ru-RU-SvetlanaNeural fi-FI-HarriNeural en-GB-RyanNeural
-WORDS_PER_MINUTE = 140
-MAX_WORDS_PER_FILE = WORDS_PER_MINUTE * 8
+VOICE = "ru-RU-DmitryNeural"  # ru-RU-DmitryNeural ru-RU-SvetlanaNeural fi-FI-HarriNeural en-GB-RyanNeural
+WORDS_PER_MINUTE = 130
+MAX_WORDS_PER_FILE = WORDS_PER_MINUTE
 WORKERS = 10               # Optimal async concurrency for Edge TTS WebSockets (8-12)
 MAX_RETRIES = 4            # Retries per chunk with exponential backoff + jitter
 MIN_FILE_SIZE = 1024       # bytes — valid MP3 is at least ~1 KB
